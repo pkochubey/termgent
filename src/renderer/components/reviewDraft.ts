@@ -15,9 +15,9 @@ export function anchorKey(c: ReviewComment) {
 }
 
 function message(comments: ReviewComment[]) {
-  return 'Исправь код по замечаниям ревью и проверь результат. Пути указаны от корня репозитория.\n\n' + comments.map((c, i) => {
-    const side = { delete: 'удалённая строка, до изменения', add: 'добавленная строка', context: 'контекст' }[c.side];
-    return `${i + 1}. ${c.path}:${c.line} (${side})\nСтрока: ${c.code}\nЗамечание: ${c.text.trim()}`;
+  return 'Address the review comments and verify the changes. File paths are relative to the repository root.\n\n' + comments.map((c, i) => {
+    const side = { delete: 'removed line, before the change', add: 'added line', context: 'context' }[c.side];
+    return `${i + 1}. ${c.path}:${c.line} (${side})\nLine: ${c.code}\nComment: ${c.text.trim()}`;
   }).join('\n\n');
 }
 

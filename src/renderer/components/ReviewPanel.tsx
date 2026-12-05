@@ -121,14 +121,14 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
     return (
       <div className="review-editor">
         <textarea
-          aria-label={`Комментарий к ${comment.path}:${comment.line}`}
-          placeholder="Что нужно исправить?"
+          aria-label={`Comment on ${comment.path}:${comment.line}`}
+          placeholder="What needs to change?"
           autoFocus={focusKey === key}
           disabled={busy}
           value={comment.text}
           onChange={e => save(comments.map(c => anchorKey(c) === key ? { ...c, text: e.target.value } : c))}
         />
-        <button type="button" disabled={busy} aria-label="Удалить комментарий"
+        <button type="button" disabled={busy} aria-label="Delete comment"
           onClick={() => save(comments.filter(c => anchorKey(c) !== key))}><Trash2 size={14} /></button>
       </div>
     );
@@ -143,7 +143,6 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
   return (
     <div
-      lang="ru"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -213,7 +212,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
           {!compare && <>
           <button
             onClick={() => setScrollableDiffs((prev) => !prev)}
-            title={scrollableDiffs ? 'Показать файлы во всю высоту' : 'Включить прокрутку внутри файлов'}
+            title={scrollableDiffs ? 'Show files at full height' : 'Scroll within each file'}
             style={{
               backgroundColor: scrollableDiffs ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
               border: scrollableDiffs ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
@@ -230,7 +229,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
           <button
             onClick={expandAll}
-            title="Развернуть все файлы"
+            title="Expand all files"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -247,7 +246,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
           <button
             onClick={collapseAll}
-            title="Свернуть все файлы"
+            title="Collapse all files"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -265,7 +264,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
           <button
             onClick={() => compare ? setRefresh(n => n + 1) : void fetchDiff()}
-            title="Обновить изменения"
+            title="Refresh changes"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -282,7 +281,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
           <button
             onClick={onClose}
-            title="Закрыть панель Review"
+            title="Close Review"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -300,9 +299,9 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
       </div>
 
       {/* Main Diff Content Scroll Area */}
-      {sent && <nav className="review-modes" aria-label="Вид ревью">
-        <button aria-pressed={!compare} onClick={() => { setCompare(false); void fetchDiff(); }}>Рабочие изменения</button>
-        <button aria-pressed={compare} onClick={() => setCompare(true)}>Что изменилось после ревью</button>
+      {sent && <nav className="review-modes" aria-label="Review view">
+        <button aria-pressed={!compare} onClick={() => { setCompare(false); void fetchDiff(); }}>Working changes</button>
+        <button aria-pressed={compare} onClick={() => setCompare(true)}>Changes since review</button>
       </nav>}
       {compare && sent ? <ReviewChanges key={sent.id} review={sent} ptyId={ptyId} cwd={cwd}
         activity={activity} active={active} refresh={refresh} /> : <>
@@ -321,13 +320,13 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
       >
         {isLoading && !diffResult && (
           <div style={{ color: '#71717a', fontSize: '13px', textAlign: 'center', marginTop: '40px' }}>
-            Загружаем изменения…
+            Loading changes…
           </div>
         )}
 
         {diffError && <p role="alert">{diffError}</p>}
         {!isLoading && !diffError && diffResult && !diffResult.branch && (
-          <p>Папка вне Git-репозитория: {cwd}</p>
+          <p>Folder outside a Git repository: {cwd}</p>
         )}
         {!isLoading && !diffError && diffResult?.branch && diffResult.files.length === 0 && (
           <div
@@ -342,9 +341,9 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
             }}
           >
             <CheckCircle2 size={36} style={{ color: '#10b981' }} />
-            <div style={{ fontSize: '14px', fontWeight: 600, color: '#e4e4e7' }}>Нет незакоммиченных изменений</div>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: '#e4e4e7' }}>No uncommitted changes</div>
             <div style={{ fontSize: '12px', color: '#71717a' }}>
-              Ветка <span style={{ color: '#a1a1aa' }}>{diffResult.branch}</span>
+              Branch <span style={{ color: '#a1a1aa' }}>{diffResult.branch}</span>
             </div>
           </div>
         )}
@@ -441,12 +440,12 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
 
                     {file.status === 'added' && (
                       <span style={{ fontSize: '10px', color: '#4ade80', backgroundColor: 'rgba(74, 222, 128, 0.1)', padding: '1px 4px', borderRadius: '3px', flexShrink: 0 }}>
-                        добавлен
+                        added
                       </span>
                     )}
                     {file.status === 'deleted' && (
                       <span style={{ fontSize: '10px', color: '#f87171', backgroundColor: 'rgba(248, 113, 113, 0.1)', padding: '1px 4px', borderRadius: '3px', flexShrink: 0 }}>
-                        удалён
+                        deleted
                       </span>
                     )}
                   </div>
@@ -476,7 +475,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
                   >
                     {file.isBinary ? (
                       <div style={{ padding: '16px', color: '#71717a', fontSize: '12px', fontStyle: 'italic' }}>
-                        Двоичный файл
+                        Binary file
                       </div>
                     ) : (
                       file.hunks.map((hunk, hIdx) => (
@@ -498,7 +497,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
                               }}
                             >
                               <span style={{ color: '#52525b' }}>⋯</span>
-                              <span>{hunk.header || 'Следующий фрагмент'}</span>
+                              <span>{hunk.header || 'Next hunk'}</span>
                               <span style={{ color: '#52525b' }}>⋯</span>
                             </div>
                           )}
@@ -532,8 +531,8 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
                                 }}
                               >
                                 <button type="button" className="review-add" disabled={busy}
-                                  aria-label={`Комментировать ${target.path}:${target.line}`}
-                                  title="Комментировать строку"
+                                  aria-label={`Comment on ${target.path}:${target.line}`}
+                                  title="Comment on this line"
                                   onClick={() => {
                                     setFeedback('');
                                     setFocusKey(key);
@@ -613,7 +612,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
           })}
         {diffResult && comments.filter(c => !visibleAnchors.has(anchorKey(c))).map(c => (
           <div className="review-outdated" key={anchorKey(c)}>
-            <strong>{c.path}:{c.line}</strong> · Строка изменилась
+            <strong>{c.path}:{c.line}</strong> · Line has changed
             <pre>{c.code}</pre>
             {editor(c)}
           </div>
@@ -625,11 +624,11 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
           setFeedback('');
           try {
             const review = await send();
-            if (review) { setSent(review); setCompare(true); setFeedback('Отправлено в чат'); }
+            if (review) { setSent(review); setCompare(true); setFeedback('Sent to chat'); }
           }
-          catch (err) { setFeedback(err instanceof Error ? err.message : 'Не удалось отправить замечания.'); }
+          catch (err) { setFeedback(err instanceof Error ? err.message : 'Could not send review comments.'); }
         }}>
-          <Send size={14} />{busy ? 'Отправка…' : 'На доработку'}{readyCount ? ` (${readyCount})` : ''}
+          <Send size={14} />{busy ? 'Sending…' : 'Request changes'}{readyCount ? ` (${readyCount})` : ''}
         </button>
       </div>
       </>}

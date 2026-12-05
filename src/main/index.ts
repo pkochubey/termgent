@@ -207,7 +207,7 @@ ipcMain.handle('review:send', async (_, ptyId: string, cwd: string, message: str
     const review = await reviewHistory.send(ptyId, cwd, comments, () => ptyManager.sendReview(ptyId, message));
     return { ok: true, review };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Не удалось отправить замечания.' };
+    return { ok: false, error: error instanceof Error ? error.message : 'Could not send review comments.' };
   }
 });
 
@@ -227,7 +227,7 @@ ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY_DIALOG, async () => {
   if (!mainWindow) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
-    title: 'Выберите папку для новой сессии',
+    title: 'Choose a folder for the new session',
   });
   if (!res.canceled && res.filePaths.length > 0) {
     return res.filePaths[0];

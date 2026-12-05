@@ -142,21 +142,21 @@ export class PtyManager {
 
   public async sendReview(id: string, message: string): Promise<void> {
     const pane = this.pties.get(id);
-    if (!pane) throw new Error('Панель терминала закрыта.');
-    if (this.sendingReview.has(id)) throw new Error('Отправка уже идёт.');
+    if (!pane) throw new Error('The terminal pane is closed.');
+    if (this.sendingReview.has(id)) throw new Error('A review is already being sent.');
     this.sendingReview.add(id);
     try {
       const chatPid = await findChatProcess(pane.process.pid);
       if (!chatPid || this.pties.get(id) !== pane || pane.terminalActivity.atShellPrompt) {
-        throw new Error('Откройте чат CLI в этой панели и повторите отправку.');
+        throw new Error('Open an agent chat in this pane and try again.');
       }
       if (pane.terminalActivity.state === 'blocked' || pane.terminalActivity.state === 'working') {
-        throw new Error('Дождитесь приглашения к вводу в чате и повторите отправку.');
+        throw new Error('Wait until the chat is ready for input, then try again.');
       }
       const plain = message.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
       pane.process.write('\x1b[200~' + plain + '\x1b[201~');
       await new Promise(resolve => setTimeout(resolve, 750));
-      if (this.pties.get(id) !== pane || pane.terminalActivity.atShellPrompt) throw new Error('Чат закрылся во время отправки.');
+      if (this.pties.get(id) !== pane || pane.terminalActivity.atShellPrompt) throw new Error('The chat closed while the review was being sent.');
       process.kill(chatPid, 0);
       pane.process.write('\r');
     } finally {

@@ -54,7 +54,7 @@ export class ReviewHistory {
   private async latest(folder: string): Promise<Baseline | null> {
     try {
       const saved = JSON.parse(await fs.readFile(path.join(folder, 'latest.json'), 'utf8')) as Baseline;
-      if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(saved.id)) throw new Error('Повреждён снимок ревью.');
+      if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(saved.id)) throw new Error('The review snapshot is corrupted.');
       return saved;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -80,7 +80,7 @@ export class ReviewHistory {
 
   async send(pty: string, cwd: string, comments: ReviewComment[], deliver: () => Promise<void>): Promise<SentReview> {
     const folder = this.folder(pty, cwd);
-    if (this.sending.has(folder)) throw new Error('Отправка уже идёт.');
+    if (this.sending.has(folder)) throw new Error('A review is already being sent.');
     this.sending.add(folder);
     try { return await this.captureAndSend(folder, cwd, comments, deliver); }
     finally { this.sending.delete(folder); }
@@ -128,7 +128,7 @@ export class ReviewHistory {
   async changes(pty: string, cwd: string, id: string): Promise<GitDiffFile[]> {
     const folder = this.folder(pty, cwd);
     const baseline = await this.latest(folder);
-    if (!baseline || baseline.id !== id) throw new Error('Снимок ревью изменился. Откройте Review заново.');
+    if (!baseline || baseline.id !== id) throw new Error('The review snapshot has changed. Reopen Review.');
     const snapshot = path.join(folder, baseline.id);
     const index = path.join(snapshot, 'compare-' + randomUUID());
     const env = this.env(snapshot, index, baseline.alternateObjects);

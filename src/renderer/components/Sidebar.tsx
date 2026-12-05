@@ -226,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       e.stopPropagation();
                       onCreateSessionInFolder(ws.id);
                     }}
-                    title="Открыть сессию в выбранной папке"
+                    title="Open a session in a folder"
                     style={{
                       backgroundColor: 'transparent',
                       border: 'none',
@@ -246,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       e.stopPropagation();
                       onCreateSession(ws.id);
                     }}
-                    title="Новая сессия"
+                    title="New session"
                     style={{
                       backgroundColor: 'transparent',
                       border: 'none',
@@ -390,7 +390,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 overflow: 'hidden',
                                 minWidth: 0,
                               }}
-                              title={`Папка: ${session.currentCwd}${session.restoreCommand ? `\nПоследняя команда: ${session.restoreCommand}` : ''}`}
+                              title={`Folder: ${session.currentCwd}${session.restoreCommand ? `\nLast command: ${session.restoreCommand}` : ''}`}
                             >
                               <span
                                 onDoubleClick={(e) => startRename(session.id, session.customName || session.name, e)}
@@ -424,8 +424,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {/* Badges & Actions */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
                           {activity && (
-                            <span className="agent-activity" data-state={activity} role="img" lang="ru"
-                              aria-label={{ working: 'Выполняется запрос', blocked: 'Ожидается ответ пользователя', error: 'Ошибка' }[activity]} />
+                            <span className="agent-activity" data-state={activity} role="img"
+                              aria-label={{ working: 'Agent is working', blocked: 'Waiting for input', error: 'Error' }[activity]} />
                           )}
                           {session.agentType && (
                             <button

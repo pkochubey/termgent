@@ -300,7 +300,7 @@ export const App: React.FC = () => {
               onClick={() => {
                 if (activeSession) (window as any).electronAPI.toggleReview(activeSession.id);
               }}
-              title="Открыть или закрыть Review (Ctrl + Shift + R)"
+              title="Toggle Review (Ctrl + Shift + R)"
               style={{
                 backgroundColor: activeSession?.isReviewOpen
                   ? 'rgba(59, 130, 246, 0.2)'

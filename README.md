@@ -9,10 +9,10 @@ Termgent is a Windows terminal for working with coding agents and reviewing thei
 1. Open a terminal in your Git repository and start the agent. Select the pane containing its chat.
 2. Click **Review** in the window header, press **Ctrl + Shift + R**, or run `tg review` from a shell. The panel shows staged, unstaged and untracked changes from the repository root, even when the pane is in a subdirectory.
 3. Click the comment button beside an added, removed or context line. You can comment across files and close the panel while drafting. Termgent keeps drafts for each pane and working directory.
-4. When the chat is ready for input, click **На доработку** (send for revision). Termgent saves the current file state and sends the comments as one message with repository-relative paths, line numbers and code. If sending fails, the draft stays available.
-5. After the agent replies, **Что изменилось после ревью** (changes since review) shows the edits near each comment. Edits elsewhere appear below. The comparison uses the latest successfully sent review for that pane and folder. Taking the snapshot leaves your Git index and branch untouched.
+4. When the chat is ready for input, click **Request changes**. Termgent saves the current file state and sends the comments as one message with repository-relative paths, line numbers and code. If sending fails, the draft stays available.
+5. After the agent replies, **Changes since review** shows the edits near each comment. Edits elsewhere appear below. The comparison uses the latest successfully sent review for that pane and folder. Taking the snapshot leaves your Git index and branch untouched.
 
-Use **Рабочие изменения** to return to the full working diff and start another review.
+Use **Working changes** to return to the full working diff and start another review.
 
 ## Workspaces and terminal sessions
 

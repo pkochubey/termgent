@@ -17,7 +17,7 @@ function Patch({ file, hunk }: { file: GitDiffFile; hunk?: GitDiffHunk }) {
       {hunk ? <pre>{hunk.lines.map((line, i) => <span key={i} data-side={line.type}>
         <small>{line.oldLineNumber ?? ''}</small><small>{line.newLineNumber ?? ''}</small>
         {line.type === 'add' ? '+' : line.type === 'delete' ? '−' : ' '}{line.content}
-      </span>)}</pre> : <div>{file.isBinary ? 'Изменён двоичный файл' : 'Изменены путь или свойства файла'}</div>}
+      </span>)}</pre> : <div>{file.isBinary ? 'Binary file changed' : 'File path or properties changed'}</div>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export function ReviewChanges({ ptyId, cwd, review, activity, active, refresh }:
         const changes = await window.electronAPI.reviewChanges(ptyId, cwd, review.id);
         if (!stopped) { setFiles(changes); setError(''); }
       } catch (e) {
-        if (!stopped) setError(e instanceof Error ? e.message : 'Не удалось сравнить изменения');
+        if (!stopped) setError(e instanceof Error ? e.message : 'Could not compare changes.');
       } finally {
         if (!stopped && !sawActivity.current) timer = setTimeout(read, 5000);
       }
@@ -64,16 +64,16 @@ export function ReviewChanges({ ptyId, cwd, review, activity, active, refresh }:
       <p>{comment.text}</p>
       {matches.map((p, index) => <Patch key={index} {...p} />)}
       {!matches.length && files && <small>{comment.snapshotLine === undefined
-        ? 'Исходная строка не найдена в снимке.' : 'Рядом с этой строкой изменений нет.'}</small>}
+        ? 'The original line could not be found in the snapshot.' : 'No changes near this line.'}</small>}
     </article>;
   });
   const other = patches.filter(p => !attached.has(p));
   return <section className="review-followups">
     {error && <p role="alert">{error}</p>}
-    {activity === 'working' ? <p role="status">Агент вносит правки…</p> :
-      activity === 'blocked' ? <p role="status">Агент ожидает ответа.</p> :
-      !files && !error ? <p role="status">Сравнение со снимком…</p> : null}
+    {activity === 'working' ? <p role="status">The agent is working…</p> :
+      activity === 'blocked' ? <p role="status">The agent is waiting for input.</p> :
+      !files && !error ? <p role="status">Comparing with the review snapshot…</p> : null}
     {comments}
-    {other.length > 0 && <><h4>Другие изменения после ревью</h4>{other.map((p, i) => <Patch key={i} {...p} />)}</>}
+    {other.length > 0 && <><h4>Other changes since review</h4>{other.map((p, i) => <Patch key={i} {...p} />)}</>}
   </section>;
 }
