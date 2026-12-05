@@ -61,6 +61,8 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
   const { comments, busy, save, send } = useReviewDraft(ptyId, cwd);
   const [sent, setSent] = useState<SentReview | null>(null);
   const [compare, setCompare] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [focusKey, setFocusKey] = useState('');
@@ -303,8 +305,27 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, 
         <button aria-pressed={!compare} onClick={() => { setCompare(false); void fetchDiff(); }}>Working changes</button>
         <button aria-pressed={compare} onClick={() => setCompare(true)}>Changes since review</button>
       </nav>}
-      {compare && sent ? <ReviewChanges key={sent.id} review={sent} ptyId={ptyId} cwd={cwd}
-        activity={activity} active={active} refresh={refresh} /> : <>
+      {compare && sent ? <>
+        <ReviewChanges key={sent.id} review={sent} ptyId={ptyId} cwd={cwd} activity={activity} active={active} refresh={refresh} />
+        <div className="review-send">
+          <span role="alert">{clearError}</span>
+          <button type="button" disabled={clearing || busy} title="Remove the saved comparison for this pane and folder" onClick={async () => {
+            setClearing(true);
+            setClearError('');
+            try {
+              await window.electronAPI.clearReview(ptyId, cwd, sent.id);
+              setSent(null);
+              setCompare(false);
+              setFeedback('Comparison cleared');
+              void fetchDiff();
+            } catch (error) {
+              setClearError(error instanceof Error ? error.message : 'Could not clear the comparison.');
+            } finally {
+              setClearing(false);
+            }
+          }}><Trash2 size={14} />Clear comparison</button>
+        </div>
+      </> : <>
       <div
         style={{
           flex: '1 1 0%',

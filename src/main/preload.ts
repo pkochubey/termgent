@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sendReview: (ptyId: string, cwd: string, message: string, comments: import('../shared/types.js').ReviewComment[]) =>
     ipcRenderer.invoke('review:send', ptyId, cwd, message, comments),
   lastReview: (ptyId: string, cwd: string) => ipcRenderer.invoke('review:last', ptyId, cwd),
+  clearReview: (ptyId: string, cwd: string, id: string) => ipcRenderer.invoke('review:clear', ptyId, cwd, id),
   reviewChanges: (ptyId: string, cwd: string, id: string) => ipcRenderer.invoke('review:changes', ptyId, cwd, id),
   resizeSplit: (sessionId: string, ratio: number) =>
     ipcRenderer.send('session:split-resize', { id: sessionId, ratio }),

@@ -200,6 +200,7 @@ ipcMain.handle(IPC_CHANNELS.GIT_GET_DIFF, async (_, cwd: string) => {
 });
 
 ipcMain.handle('review:last', (_, ptyId: string, cwd: string) => reviewHistory.last(ptyId, cwd));
+ipcMain.handle('review:clear', (_, ptyId: string, cwd: string, id: string) => reviewHistory.clear(ptyId, cwd, id));
 ipcMain.handle('review:changes', (_, ptyId: string, cwd: string, id: string) => reviewHistory.changes(ptyId, cwd, id));
 
 ipcMain.handle('review:send', async (_, ptyId: string, cwd: string, message: string, comments: ReviewComment[]) => {

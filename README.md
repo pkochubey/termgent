@@ -12,7 +12,7 @@ Termgent is a Windows terminal for working with coding agents and reviewing thei
 4. When the chat is ready for input, click **Request changes**. Termgent saves the current file state and sends the comments as one message with repository-relative paths, line numbers and code. If sending fails, the draft stays available.
 5. After the agent replies, **Changes since review** shows the edits near each comment. Edits elsewhere appear below. The comparison uses the latest successfully sent review for that pane and folder. Taking the snapshot leaves your Git index and branch untouched.
 
-Use **Working changes** to return to the full working diff and start another review.
+Use **Working changes** to return to the full working diff. To remove the saved comparison for this pane and folder, open **Changes since review** and click **Clear comparison**. Your files, chat messages and unsent drafts are preserved.
 
 ## Workspaces and terminal sessions
 

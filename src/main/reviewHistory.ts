@@ -44,7 +44,7 @@ function position(comment: ReviewComment, files: GitDiffFile[]): SentComment {
 }
 
 export class ReviewHistory {
-  private readonly sending = new Set<string>();
+  private readonly updating = new Set<string>();
   constructor(private readonly directory: string, private readonly diffs: GitService) {}
 
   private folder(pty: string, cwd: string) {
@@ -80,10 +80,25 @@ export class ReviewHistory {
 
   async send(pty: string, cwd: string, comments: ReviewComment[], deliver: () => Promise<void>): Promise<SentReview> {
     const folder = this.folder(pty, cwd);
-    if (this.sending.has(folder)) throw new Error('A review is already being sent.');
-    this.sending.add(folder);
-    try { return await this.captureAndSend(folder, cwd, comments, deliver); }
-    finally { this.sending.delete(folder); }
+    return this.update(folder, () => this.captureAndSend(folder, cwd, comments, deliver));
+  }
+
+  async clear(pty: string, cwd: string, id: string): Promise<void> {
+    const folder = this.folder(pty, cwd);
+    await this.update(folder, async () => {
+      const saved = await this.latest(folder);
+      if (!saved) return;
+      if (saved.id !== id) throw new Error('The review snapshot has changed. Reopen Review.');
+      await fs.rm(path.join(folder, saved.id), { recursive: true, force: true, maxRetries: 4 });
+      await fs.unlink(path.join(folder, 'latest.json'));
+    });
+  }
+
+  private async update<T>(folder: string, action: () => Promise<T>): Promise<T> {
+    if (this.updating.has(folder)) throw new Error('A review update is already in progress.');
+    this.updating.add(folder);
+    try { return await action(); }
+    finally { this.updating.delete(folder); }
   }
 
   private async captureAndSend(folder: string, cwd: string, comments: ReviewComment[], deliver: () => Promise<void>): Promise<SentReview> {

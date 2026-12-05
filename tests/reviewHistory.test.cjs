@@ -54,4 +54,17 @@ test('a sent review compares against the files at send time across edits, commit
   const next = await history.send('pane', repo, [comment], async () => {});
   assert.notEqual(next.id, sent.id);
   assert.deepEqual(await history.changes('pane', repo, next.id), []);
+  await assert.rejects(history.clear('pane', repo, sent.id), /snapshot has changed/);
+  assert.deepEqual(await open().last('pane', repo), next);
+  const otherPane = await history.send('other-pane', repo, [comment], async () => {});
+  const head = git('rev-parse', 'HEAD');
+  await write('example', 'pending local edit\n');
+  const status = git('status', '--porcelain');
+  await history.clear('pane', repo, next.id);
+  await history.clear('pane', repo, next.id);
+  assert.equal(await open().last('pane', repo), null);
+  assert.deepEqual(await open().last('other-pane', repo), otherPane);
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  assert.equal(git('status', '--porcelain'), status);
+  assert.equal(await fs.readFile(path.join(repo, 'example'), 'utf8'), 'pending local edit\n');
 });

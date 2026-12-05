@@ -24,6 +24,7 @@ declare global {
       sendPtyInput: (sessionId: string, data: string) => void;
       sendReview: (ptyId: string, cwd: string, message: string, comments: ReviewComment[]) => Promise<{ ok: boolean; review?: SentReview; error?: string }>;
       lastReview: (ptyId: string, cwd: string) => Promise<SentReview | null>;
+      clearReview: (ptyId: string, cwd: string, id: string) => Promise<void>;
       reviewChanges: (ptyId: string, cwd: string, id: string) => Promise<GitDiffFile[]>;
       resizePty: (sessionId: string, cols: number, rows: number) => void;
       onPtyOutput: (cb: (data: { sessionId: string; data: string }) => void) => () => void;
