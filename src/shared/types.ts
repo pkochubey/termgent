@@ -1,4 +1,3 @@
-export type SessionStatus = 'idle' | 'active' | 'blocked' | 'completed';
 export type AgentType = 'antigravity' | 'codex' | 'copilot' | 'qwen' | 'claude' | 'custom';
 
 export interface GitStatus {
@@ -44,6 +43,28 @@ export interface GitDiffResult {
   files: GitDiffFile[];
 }
 
+export interface ReviewComment {
+  path: string;
+  line: number;
+  side: GitDiffLine['type'];
+  code: string;
+  text: string;
+}
+
+export interface SentComment extends ReviewComment {
+  snapshotPath?: string;
+  snapshotLine?: number;
+}
+
+export interface SentReview {
+  id: string;
+  comments: SentComment[];
+}
+
+export function focusedCwd(session: Session): string {
+  return session.hasSplit && session.splitFocused === 'right' && session.splitCwd ? session.splitCwd : session.currentCwd;
+}
+
 export interface Session {
   id: string;
   workspaceId: string;
@@ -51,7 +72,6 @@ export interface Session {
   customName?: string;
   initialCwd: string;
   currentCwd: string;
-  status: SessionStatus;
   agentType?: AgentType;
   gitStatus?: GitStatus;
   hasSplit?: boolean;
@@ -99,6 +119,7 @@ export interface LocalLlmInfo {
 }
 
 export interface AppState {
+  ptyActivity?: Record<string, ActivityState>;
   workspaces: Workspace[];
   sessions: Record<string, Session>;
   activeWorkspaceId: string;
@@ -107,6 +128,17 @@ export interface AppState {
   hud?: Record<string, HudConfig | null>;
   theme?: string;
   localLlm?: LocalLlmInfo;
+}
+
+export type ActivityState = 'working' | 'blocked' | 'error';
+
+export function highestActivity(states: Iterable<ActivityState | undefined>): ActivityState | undefined {
+  let result: ActivityState | undefined;
+  for (const state of states) {
+    if (state === 'error') return state;
+    if (state === 'blocked' || !result) result = state;
+  }
+  return result;
 }
 
 export interface OverlayConfig {
@@ -134,7 +166,6 @@ export const IPC_CHANNELS = {
   SESSION_RENAME: 'session:rename',
   SESSION_CLOSE: 'session:close',
   SESSION_UNDO_CLOSE: 'session:undo-close',
-  SESSION_SET_STATUS: 'session:set-status',
   SESSION_SPLIT_TOGGLE: 'session:split-toggle',
   SESSION_SPLIT_FOCUS: 'session:split-focus',
   SESSION_SPLIT_RESIZE: 'session:split-resize',

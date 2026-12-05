@@ -1,6 +1,5 @@
 import React from 'react';
 import { AppState, Session } from '../../shared/types.js';
-import { StatusBadge } from './StatusBadge.js';
 import { Terminal, Folder } from 'lucide-react';
 
 interface MruSwitcherProps {
@@ -87,7 +86,6 @@ export const MruSwitcher: React.FC<MruSwitcherProps> = ({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                <StatusBadge status={session.status} />
                 <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <span
                     style={{

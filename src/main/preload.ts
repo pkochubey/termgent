@@ -26,13 +26,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.send('session:rename', { id, name }),
   closeSession: (id: string) => ipcRenderer.send('session:close', id),
   undoCloseSession: () => ipcRenderer.send('session:undo-close'),
-  setSessionStatus: (id: string, status: string) =>
-    ipcRenderer.send('session:set-status', { id, status }),
 
   // Split Panes
   toggleSplit: (sessionId: string) => ipcRenderer.send('session:split-toggle', sessionId),
   toggleReview: (sessionId: string) => ipcRenderer.send('session:review-toggle', sessionId),
   getGitDiff: (cwd: string) => ipcRenderer.invoke('git:get-diff', cwd),
+  sendReview: (ptyId: string, cwd: string, message: string, comments: import('../shared/types.js').ReviewComment[]) =>
+    ipcRenderer.invoke('review:send', ptyId, cwd, message, comments),
+  lastReview: (ptyId: string, cwd: string) => ipcRenderer.invoke('review:last', ptyId, cwd),
+  reviewChanges: (ptyId: string, cwd: string, id: string) => ipcRenderer.invoke('review:changes', ptyId, cwd, id),
   resizeSplit: (sessionId: string, ratio: number) =>
     ipcRenderer.send('session:split-resize', { id: sessionId, ratio }),
   focusSplit: (sessionId: string, focus: 'left' | 'right') =>

@@ -1,15 +1,16 @@
 import React, { useState, useRef } from 'react';
-import { Session } from '../../shared/types.js';
+import { ActivityState, Session } from '../../shared/types.js';
 import { TerminalPane } from './TerminalPane.js';
 import { ReviewPanel } from './ReviewPanel.js';
 
 interface TerminalViewProps {
   session: Session;
+  ptyActivity?: Record<string, ActivityState>;
   isActive: boolean;
   themeName?: string;
 }
 
-export const TerminalView: React.FC<TerminalViewProps> = ({ session, isActive, themeName = 'campbell' }) => {
+export const TerminalView: React.FC<TerminalViewProps> = ({ session, ptyActivity, isActive, themeName = 'campbell' }) => {
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -18,6 +19,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session, isActive, t
   const showRightPane = hasSplit || isReviewOpen;
   const splitRatio = session.splitRatio || 0.5;
   const focusedPane = session.splitFocused || 'left';
+  const reviewingRight = isReviewOpen && session.hasSplit && focusedPane === 'right';
+  const reviewPty = reviewingRight ? `${session.id}:split` : session.id;
+  const reviewCwd = (reviewingRight && session.splitCwd) || session.currentCwd;
 
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -72,12 +76,12 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session, isActive, t
         }}
       >
         <TerminalPane
-          ptyId={session.id}
+          ptyId={reviewPty}
           isActive={isActive}
-          isFocused={!showRightPane || focusedPane === 'left'}
+          isFocused={isReviewOpen || !showRightPane || focusedPane === 'left'}
           themeName={themeName}
           onFocus={() => {
-            if (showRightPane && focusedPane !== 'left') {
+            if (hasSplit && focusedPane !== 'left') {
               (window as any).electronAPI.focusSplit(session.id, 'left');
             }
           }}
@@ -115,7 +119,11 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session, isActive, t
         >
           {isReviewOpen ? (
             <ReviewPanel
-              cwd={session.currentCwd}
+              key={JSON.stringify([reviewPty, reviewCwd])}
+              cwd={reviewCwd}
+              ptyId={reviewPty}
+              activity={ptyActivity?.[reviewPty]}
+              active={isActive}
               onClose={() => (window as any).electronAPI.toggleReview(session.id)}
             />
           ) : (

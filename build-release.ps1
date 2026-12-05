@@ -1,14 +1,31 @@
-$ErrorActionPreference = "Continue"
-taskkill /F /IM termgent.exe /T 2>$null
-Start-Sleep -Milliseconds 500
-$ErrorActionPreference = "Stop"
-$env:PATH = "C:\Users\pk\AppData\Local\nvm\v22.22.2;$env:PATH"
-npm run build
-npx electron-builder --win --dir --config.directories.output="dist-package"
-if (!(Test-Path "release\win-unpacked")) { New-Item -ItemType Directory -Path "release\win-unpacked" -Force }
-Copy-Item "dist-package\win-unpacked\*" -Destination "release\win-unpacked" -Recurse -Force
+$ErrorActionPreference = 'Stop'
+$executable = Join-Path $PSScriptRoot 'release\win-unpacked\termgent.exe'
 
-# Sync CLI binaries to ~/.termgent/bin
-$termgentBin = "$env:USERPROFILE\.termgent\bin"
-if (!(Test-Path $termgentBin)) { New-Item -ItemType Directory -Path $termgentBin -Force }
-Copy-Item "dist\cli\*" -Destination $termgentBin -Force
+if (Get-Process -Name termgent -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $executable }) {
+    throw "Close the running Termgent release before rebuilding $executable."
+}
+
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    npm.cmd run package
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Missing release executable: $executable" }
+
+    $termgentBin = Join-Path $env:USERPROFILE '.termgent\bin'
+    New-Item -ItemType Directory -Path $termgentBin -Force | Out-Null
+    Copy-Item 'dist\cli\*' -Destination $termgentBin -Force
+
+    $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+    $shortcutPath = Join-Path $desktop 'Termgent (Release).lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    $shortcut.TargetPath = $executable
+    $shortcut.Arguments = ''
+    $shortcut.WorkingDirectory = $PSScriptRoot
+    $shortcut.IconLocation = "$executable,0"
+    $shortcut.Save()
+    Write-Output $executable
+    Write-Output $shortcutPath
+} finally {
+    Pop-Location
+}

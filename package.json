@@ -27,6 +27,9 @@
       "build/**/*",
       "node_modules/node-pty/**/*"
     ],
+    "extraResources": [
+      "resources/qwen-defaults.json"
+    ],
     "asarUnpack": [
       "**/node-pty/**/*",
       "dist/cli/**/*"

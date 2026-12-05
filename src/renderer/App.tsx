@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { AppState, OverlayConfig } from '../shared/types.js';
+import { AppState, OverlayConfig, focusedCwd } from '../shared/types.js';
 import { Sidebar } from './components/Sidebar.js';
 import { TerminalView } from './components/TerminalView.js';
 import { OverlayModal } from './components/OverlayModal.js';
-import { StatusBadge } from './components/StatusBadge.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { HudOverlay } from './components/HudOverlay.js';
 import { MruSwitcher } from './components/MruSwitcher.js';
@@ -120,7 +119,7 @@ export const App: React.FC = () => {
       }
 
       // Ctrl + Shift + R -> Toggle Git Diff Review
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key.toLowerCase() === 'r' || e.code === 'KeyR')) {
         e.preventDefault();
         if (stateRef.current?.activeSessionId) {
           (window as any).electronAPI.toggleReview(stateRef.current.activeSessionId);
@@ -233,7 +232,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Terminal View Container */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', position: 'relative' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', height: '100%', position: 'relative' }}>
         {/* Title / Header Bar */}
         <div
           style={{
@@ -252,12 +251,11 @@ export const App: React.FC = () => {
         >
           {activeSession ? (
             <>
-              <StatusBadge status={activeSession.status} />
               <TerminalIcon size={14} style={{ color: '#3b82f6' }} />
-              <span style={{ fontWeight: 600, color: '#f4f4f5' }}>{activeSession.customName || activeSession.name}</span>
+              <span style={{ fontWeight: 600, color: '#f4f4f5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeSession.customName || activeSession.name}</span>
               <span style={{ color: '#52525b' }}>—</span>
-              <span style={{ color: '#71717a', fontSize: '11px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {activeSession.currentCwd}
+              <span title={focusedCwd(activeSession)} style={{ color: '#71717a', fontSize: '11px', maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {focusedCwd(activeSession)}
               </span>
 
               {activeSession.gitStatus && (
@@ -275,7 +273,7 @@ export const App: React.FC = () => {
                   } as React.CSSProperties}
                 >
                   <GitBranch size={12} />
-                  <span>{activeSession.gitStatus.branch}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '12ch' }}>{activeSession.gitStatus.branch}</span>
                   {activeSession.gitStatus.dirty > 0 && (
                     <span style={{ color: '#fbbf24' }}>*{activeSession.gitStatus.dirty}</span>
                   )}
@@ -290,6 +288,7 @@ export const App: React.FC = () => {
           <div
             style={{
               marginLeft: 'auto',
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
@@ -301,7 +300,7 @@ export const App: React.FC = () => {
               onClick={() => {
                 if (activeSession) (window as any).electronAPI.toggleReview(activeSession.id);
               }}
-              title="Review Git Changes in Split View (Ctrl + Shift + R)"
+              title="Открыть или закрыть Review (Ctrl + Shift + R)"
               style={{
                 backgroundColor: activeSession?.isReviewOpen
                   ? 'rgba(59, 130, 246, 0.2)'
@@ -409,6 +408,7 @@ export const App: React.FC = () => {
             <TerminalView
               key={session.id}
               session={session}
+              ptyActivity={state.ptyActivity}
               isActive={session.id === state.activeSessionId}
               themeName={state.theme}
             />

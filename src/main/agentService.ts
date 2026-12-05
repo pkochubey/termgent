@@ -1,5 +1,5 @@
 import http from 'http';
-import { exec } from 'child_process';
+import { exec, execFileSync } from 'child_process';
 import { AgentType, LocalLlmInfo } from '../shared/types.js';
 
 export interface AgentPreset {
@@ -8,6 +8,15 @@ export interface AgentPreset {
   command: string;
   icon: string;
   description: string;
+}
+
+function qwenCommand(): string {
+  try {
+    execFileSync('where.exe', ['/Q', 'qwen'], { windowsHide: true, stdio: 'ignore' });
+    return 'qwen';
+  } catch {
+    return 'qwen-code';
+  }
 }
 
 export const AGENT_PRESETS: AgentPreset[] = [
@@ -35,7 +44,7 @@ export const AGENT_PRESETS: AgentPreset[] = [
   {
     id: 'qwen',
     name: 'Qwen Code (Local / Remote)',
-    command: 'qwen-code',
+    command: qwenCommand(),
     icon: '⚡',
     description: 'Alibaba Qwen 2.5 Coder Model Agent',
   },
@@ -139,7 +148,7 @@ export class AgentService {
     results.antigravity = await checkCommand('agy');
     results.codex = await checkCommand('codex');
     results.copilot = await checkCommand('gh');
-    results.qwen = (await checkCommand('qwen-code')) || (await checkCommand('ollama'));
+    results.qwen = (await checkCommand('qwen')) || (await checkCommand('qwen-code')) || (await checkCommand('ollama'));
     results.claude = await checkCommand('claude');
 
     return results;

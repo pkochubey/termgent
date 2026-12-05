@@ -1,13 +1,14 @@
-import { app, BrowserWindow, ipcMain, globalShortcut, dialog, Notification } from 'electron';
+import { app, BrowserWindow, ipcMain, globalShortcut, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { AppStore } from './store.js';
 import { PtyManager } from './pty.js';
 import { GitService } from './gitService.js';
+import { ReviewHistory } from './reviewHistory.js';
+import type { ReviewComment } from '../shared/types.js';
 import { AgentService, AGENT_PRESETS } from './agentService.js';
 import { ControlServer } from './controlServer.js';
-import { ApprovalDetector } from './approvalDetector.js';
-import { IPC_CHANNELS, HudConfig } from '../shared/types.js';
+import { IPC_CHANNELS, HudConfig, focusedCwd } from '../shared/types.js';
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.termgent.app');
@@ -15,10 +16,10 @@ if (process.platform === 'win32') {
 
 let mainWindow: BrowserWindow | null = null;
 const store = new AppStore();
-const ptyManager = new PtyManager();
+const ptyManager = new PtyManager(broadcastState, (id, cwd) => store.updateSessionCwd(id, cwd));
 const gitService = new GitService();
+const reviewHistory = new ReviewHistory(path.join(app.getPath('userData'), 'reviews'), gitService);
 const agentService = new AgentService();
-const approvalDetector = new ApprovalDetector(store, ptyManager);
 let controlServer: ControlServer;
 
 function createWindow() {
@@ -92,7 +93,6 @@ function createWindow() {
 
 app.whenReady().then(() => {
   createWindow();
-  approvalDetector.start();
 
   // Control Server start
   controlServer = new ControlServer(store, ptyManager, () => mainWindow);
@@ -105,21 +105,27 @@ app.whenReady().then(() => {
     const state = store.getState();
     if (state.activeSessionId && state.sessions[state.activeSessionId]) {
       const activeSession = state.sessions[state.activeSessionId];
-      const status = await gitService.getGitStatus(activeSession.currentCwd);
-      store.updateGitStatus(activeSession.id, status);
+      const cwd = focusedCwd(activeSession);
+      const status = await gitService.getGitStatus(cwd);
+      if (focusedCwd(activeSession) === cwd) store.updateGitStatus(activeSession.id, status);
     }
   }, 3000);
 });
 
-// Broadcast state updates to renderer
-store.onChange((state) => {
+function rendererState() {
+  return { ...store.getState(), ptyActivity: ptyManager.getActivity() };
+}
+
+function broadcastState() {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(IPC_CHANNELS.STATE_UPDATED, state);
+    mainWindow.webContents.send(IPC_CHANNELS.STATE_UPDATED, rendererState());
   }
-});
+}
+
+store.onChange(broadcastState);
 
 // IPC Setup
-ipcMain.handle(IPC_CHANNELS.STATE_GET, () => store.getState());
+ipcMain.handle(IPC_CHANNELS.STATE_GET, rendererState);
 
 ipcMain.on(IPC_CHANNELS.WORKSPACE_CREATE, (_, name: string) => store.addWorkspace(name));
 ipcMain.on(IPC_CHANNELS.WORKSPACE_SELECT, (_, id: string) => store.selectWorkspace(id));
@@ -193,36 +199,17 @@ ipcMain.handle(IPC_CHANNELS.GIT_GET_DIFF, async (_, cwd: string) => {
   return gitService.getGitDiff(cwd);
 });
 
-ipcMain.on(
-  IPC_CHANNELS.SESSION_SET_STATUS,
-  (_, { id, status }: { id: string; status: 'idle' | 'active' | 'blocked' | 'completed' }) => {
-    store.setSessionStatus(id, status);
+ipcMain.handle('review:last', (_, ptyId: string, cwd: string) => reviewHistory.last(ptyId, cwd));
+ipcMain.handle('review:changes', (_, ptyId: string, cwd: string, id: string) => reviewHistory.changes(ptyId, cwd, id));
 
-    const session = store.getState().sessions[id];
-    if (session) {
-      if (mainWindow && !mainWindow.isFocused()) {
-        mainWindow.flashFrame(true);
-      }
-
-      if (Notification.isSupported()) {
-        const iconPath = path.join(__dirname, '../../build/icon.png');
-        if (status === 'completed') {
-          new Notification({
-            title: 'Termgent — Session Completed',
-            body: `Task completed in "${session.name}"`,
-            icon: fs.existsSync(iconPath) ? iconPath : undefined,
-          }).show();
-        } else if (status === 'blocked') {
-          new Notification({
-            title: 'Termgent — Action Required',
-            body: `Session "${session.name}" is waiting for your input`,
-            icon: fs.existsSync(iconPath) ? iconPath : undefined,
-          }).show();
-        }
-      }
-    }
+ipcMain.handle('review:send', async (_, ptyId: string, cwd: string, message: string, comments: ReviewComment[]) => {
+  try {
+    const review = await reviewHistory.send(ptyId, cwd, comments, () => ptyManager.sendReview(ptyId, message));
+    return { ok: true, review };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Не удалось отправить замечания.' };
   }
-);
+});
 
 ipcMain.on(IPC_CHANNELS.HUD_SET, (_, config: HudConfig) => {
   store.setSessionHud(config);
@@ -240,7 +227,7 @@ ipcMain.handle(IPC_CHANNELS.OPEN_DIRECTORY_DIALOG, async () => {
   if (!mainWindow) return null;
   const res = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory'],
-    title: 'Select Working Directory for New Session',
+    title: 'Выберите папку для новой сессии',
   });
   if (!res.canceled && res.filePaths.length > 0) {
     return res.filePaths[0];
@@ -263,19 +250,6 @@ const sessionInputBuffers = new Map<string, string>();
 
 ipcMain.on(IPC_CHANNELS.PTY_INPUT, (_, { sessionId, data }: { sessionId: string; data: string }) => {
   const baseSessionId = sessionId.replace(':split', '');
-  const session = store.getState().sessions[baseSessionId];
-  if (session && session.status === 'completed') {
-    const isRealKeyPress =
-      typeof data === 'string' &&
-      data.length > 0 &&
-      !data.startsWith('\x1b') &&
-      data !== '\x00';
-
-    if (isRealKeyPress) {
-      store.setSessionStatus(baseSessionId, 'idle');
-    }
-  }
-
   // Track command line entry to save CLI agent history & restore command
   if (typeof data === 'string') {
     let currentBuf = sessionInputBuffers.get(baseSessionId) || '';
@@ -311,8 +285,7 @@ ipcMain.on(IPC_CHANNELS.PTY_INPUT, (_, { sessionId, data }: { sessionId: string;
 });
 
 ipcMain.on(IPC_CHANNELS.PTY_PWD_CHANGED, (_, { sessionId, cwd }: { sessionId: string; cwd: string }) => {
-  const baseSessionId = sessionId.replace(':split', '');
-  store.updateSessionCwd(baseSessionId, cwd);
+  store.updateSessionCwd(sessionId, cwd);
 });
 
 ipcMain.on(
@@ -351,7 +324,7 @@ ipcMain.on(IPC_CHANNELS.AGENT_START, (_, { agent, workspaceId, cwd, model }: any
   const name = preset ? `${preset.icon} ${preset.name.split(' ')[0]}` : `🤖 ${agent}`;
   const targetWsId = workspaceId || store.getState().activeWorkspaceId;
 
-  const session = store.addSession(targetWsId, cwd, name, 'idle', agent);
+  const session = store.addSession(targetWsId, cwd, name, agent);
   ptyManager.spawn(session.id, session.currentCwd);
 
   let runCmd = preset ? preset.command : agent;
@@ -360,7 +333,7 @@ ipcMain.on(IPC_CHANNELS.AGENT_START, (_, { agent, workspaceId, cwd, model }: any
   }
 
   setTimeout(() => {
-    ptyManager.write(session.id, `agrun ${runCmd}\r`);
+    ptyManager.write(session.id, `${runCmd}\r`);
   }, 600);
 });
 

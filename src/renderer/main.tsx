@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import './styles/global.css';
+import type { GitDiffFile, ReviewComment, SentReview } from '../shared/types.js';
 
 // Declare Window.electronAPI type
 declare global {
@@ -19,9 +20,11 @@ declare global {
       selectSession: (id: string) => void;
       renameSession: (id: string, name: string) => void;
       closeSession: (id: string) => void;
-      setSessionStatus: (id: string, status: string) => void;
 
       sendPtyInput: (sessionId: string, data: string) => void;
+      sendReview: (ptyId: string, cwd: string, message: string, comments: ReviewComment[]) => Promise<{ ok: boolean; review?: SentReview; error?: string }>;
+      lastReview: (ptyId: string, cwd: string) => Promise<SentReview | null>;
+      reviewChanges: (ptyId: string, cwd: string, id: string) => Promise<GitDiffFile[]>;
       resizePty: (sessionId: string, cols: number, rows: number) => void;
       onPtyOutput: (cb: (data: { sessionId: string; data: string }) => void) => () => void;
 

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { AppState, Session } from '../../shared/types.js';
-import { StatusBadge } from './StatusBadge.js';
+import { AppState, highestActivity, Session } from '../../shared/types.js';
 import {
   ChevronDown,
   ChevronRight,
@@ -227,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       e.stopPropagation();
                       onCreateSessionInFolder(ws.id);
                     }}
-                    title="Open Directory in this Workspace"
+                    title="Открыть сессию в выбранной папке"
                     style={{
                       backgroundColor: 'transparent',
                       border: 'none',
@@ -247,7 +246,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       e.stopPropagation();
                       onCreateSession(ws.id);
                     }}
-                    title="New Session"
+                    title="Новая сессия"
                     style={{
                       backgroundColor: 'transparent',
                       border: 'none',
@@ -294,6 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     if (!session) return null;
 
                     const isSessionActive = state.activeSessionId === sid;
+                    const activity = highestActivity([state.ptyActivity?.[sid], state.ptyActivity?.[`${sid}:split`]]);
                     const isSessionEditing = editingId === sid;
 
                     return (
@@ -308,15 +308,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           margin: '2px 4px 2px 0',
                           borderRadius: '5px',
                           cursor: 'pointer',
-                          backgroundColor: isSessionActive
-                            ? '#27272a'
-                            : session.status === 'active'
-                            ? 'rgba(56, 189, 248, 0.08)'
-                            : session.status === 'blocked'
-                            ? 'rgba(245, 158, 11, 0.1)'
-                            : session.status === 'completed'
-                            ? 'rgba(16, 185, 129, 0.08)'
-                            : 'transparent',
+                          backgroundColor: isSessionActive ? '#27272a' : 'transparent',
                           color: isSessionActive ? '#f4f4f5' : '#a1a1aa',
                           fontSize: '12px',
                           transition: 'all 0.15s ease',
@@ -331,7 +323,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             minWidth: 0,
                           }}
                         >
-                          <StatusBadge status={session.status} />
 
                           {session.agentType && (
                             <span
@@ -399,7 +390,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 overflow: 'hidden',
                                 minWidth: 0,
                               }}
-                              title={`Folder: ${session.currentCwd}${session.restoreCommand ? `\nLast Command: ${session.restoreCommand}` : ''}`}
+                              title={`Папка: ${session.currentCwd}${session.restoreCommand ? `\nПоследняя команда: ${session.restoreCommand}` : ''}`}
                             >
                               <span
                                 onDoubleClick={(e) => startRename(session.id, session.customName || session.name, e)}
@@ -432,6 +423,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                         {/* Badges & Actions */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          {activity && (
+                            <span className="agent-activity" data-state={activity} role="img" lang="ru"
+                              aria-label={{ working: 'Выполняется запрос', blocked: 'Ожидается ответ пользователя', error: 'Ошибка' }[activity]} />
+                          )}
                           {session.agentType && (
                             <button
                               onClick={(e) => {

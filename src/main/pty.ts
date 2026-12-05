@@ -1,5 +1,10 @@
+import { existsSync } from 'fs';
 import os from 'os';
 import path from 'path';
+import { app } from 'electron';
+import { TerminalActivity } from './terminalActivity.js';
+import { findChatProcess } from './reviewChat.js';
+import type { ActivityState } from '../shared/types.js';
 
 // Direct require for native CJS node-pty module in Electron
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -12,14 +17,24 @@ export interface PtyInstance {
   rows: number;
   buffer: string[];
   currentLine: string;
-  rollingRaw: string;
-  lastDataTime: number;
   maxBufferLines: number;
+  terminalActivity: TerminalActivity;
 }
 
 export class PtyManager {
   private pties: Map<string, PtyInstance> = new Map();
+  private sendingReview = new Set<string>();
   private onDataEmitter?: (sessionId: string, data: string) => void;
+
+  constructor(private readonly onActivityChange: () => void, private readonly onCwdChange: (id: string, cwd: string) => void) {}
+
+  public getActivity(): Record<string, ActivityState> {
+    const result: Record<string, ActivityState> = {};
+    for (const pty of this.pties.values()) {
+      if (pty.terminalActivity.state) result[pty.id] = pty.terminalActivity.state;
+    }
+    return result;
+  }
 
   public setOnDataListener(cb: (sessionId: string, data: string) => void): void {
     this.onDataEmitter = cb;
@@ -59,6 +74,18 @@ export class PtyManager {
       TERMGENT_SESSION_ID: sessionId,
     };
 
+    if (process.platform === 'win32' && !env.QWEN_CODE_SYSTEM_DEFAULTS_PATH) {
+      const systemSettings = env.QWEN_CODE_SYSTEM_SETTINGS_PATH || 'C:\\ProgramData\\qwen-code\\settings.json';
+      if (!existsSync(path.join(path.dirname(systemSettings), 'system-defaults.json'))) {
+        const resourceRoot = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../..');
+        env.QWEN_CODE_SYSTEM_DEFAULTS_PATH = path.join(resourceRoot, 'resources', 'qwen-defaults.json');
+      }
+    }
+
+    if (path.basename(shell).toLowerCase() === 'cmd.exe') {
+      env.PROMPT = '$E]9;9;"$P"$E\\' + (env.PROMPT || '$P$G');
+    }
+
     const ptyProcess = pty.spawn(shell, [], {
       name: 'xterm-256color',
       cols,
@@ -66,6 +93,7 @@ export class PtyManager {
       cwd: targetCwd,
       env,
       useConpty: true,
+      useConptyDll: true,
       conptyInheritCursor: false,
     });
 
@@ -76,17 +104,14 @@ export class PtyManager {
       rows,
       buffer: [],
       currentLine: '',
-      rollingRaw: '',
-      lastDataTime: Date.now(),
       maxBufferLines: 2000,
+      terminalActivity: new TerminalActivity(this.onActivityChange, reply => ptyProcess.write(reply), cwd => this.onCwdChange(sessionId, cwd)),
     };
 
+    this.pties.set(sessionId, instance);
     ptyProcess.onData((data: string) => {
-      instance.lastDataTime = Date.now();
-
-      // Keep rolling raw stream buffer for robust TUI status detection
-      instance.rollingRaw = (instance.rollingRaw + data).slice(-30000);
-
+      if (this.pties.get(sessionId) !== instance) return;
+      instance.terminalActivity.read(data);
       // Accumulate streaming text into proper lines
       const fullChunk = instance.currentLine + data;
       const parts = fullChunk.split(/\r?\n/);
@@ -104,7 +129,7 @@ export class PtyManager {
       }
     });
 
-    this.pties.set(sessionId, instance);
+    ptyProcess.onExit(() => this.forget(instance));
     return instance;
   }
 
@@ -112,6 +137,30 @@ export class PtyManager {
     const instance = this.pties.get(sessionId);
     if (instance) {
       instance.process.write(data);
+    }
+  }
+
+  public async sendReview(id: string, message: string): Promise<void> {
+    const pane = this.pties.get(id);
+    if (!pane) throw new Error('Панель терминала закрыта.');
+    if (this.sendingReview.has(id)) throw new Error('Отправка уже идёт.');
+    this.sendingReview.add(id);
+    try {
+      const chatPid = await findChatProcess(pane.process.pid);
+      if (!chatPid || this.pties.get(id) !== pane || pane.terminalActivity.atShellPrompt) {
+        throw new Error('Откройте чат CLI в этой панели и повторите отправку.');
+      }
+      if (pane.terminalActivity.state === 'blocked' || pane.terminalActivity.state === 'working') {
+        throw new Error('Дождитесь приглашения к вводу в чате и повторите отправку.');
+      }
+      const plain = message.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+      pane.process.write('\x1b[200~' + plain + '\x1b[201~');
+      await new Promise(resolve => setTimeout(resolve, 750));
+      if (this.pties.get(id) !== pane || pane.terminalActivity.atShellPrompt) throw new Error('Чат закрылся во время отправки.');
+      process.kill(chatPid, 0);
+      pane.process.write('\r');
+    } finally {
+      this.sendingReview.delete(id);
     }
   }
 
@@ -132,16 +181,6 @@ export class PtyManager {
     }
   }
 
-  public getRecentRaw(sessionId: string): string {
-    const instance = this.pties.get(sessionId);
-    return instance ? instance.rollingRaw : '';
-  }
-
-  public getLastDataTime(sessionId: string): number {
-    const instance = this.pties.get(sessionId);
-    return instance ? instance.lastDataTime : 0;
-  }
-
   public getText(sessionId: string, linesCount = 100): string {
     const instance = this.pties.get(sessionId);
     if (!instance) return '';
@@ -160,8 +199,15 @@ export class PtyManager {
       } catch (e) {
         // Ignore kill errors
       }
-      this.pties.delete(sessionId);
+      this.forget(instance);
     }
+  }
+
+  private forget(instance: PtyInstance): void {
+    if (this.pties.get(instance.id) !== instance) return;
+    instance.terminalActivity.dispose();
+    this.pties.delete(instance.id);
+    if (instance.terminalActivity.state) this.onActivityChange();
   }
 
   public killAll(): void {

@@ -1,0 +1,6 @@
+{
+  "ui": {
+    "useTerminalBuffer": false
+  },
+  "$version": 4
+}

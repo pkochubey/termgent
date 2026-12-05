@@ -1,6 +1,7 @@
 import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { promisify } from 'node:util';
 import { GitStatus, GitDiffResult, GitDiffFile, GitDiffHunk, GitDiffLine } from '../shared/types.js';
 
 export class GitService {
@@ -49,20 +50,29 @@ export class GitService {
       return { cwd: '', branch: '', totalAdditions: 0, totalDeletions: 0, files: [] };
     }
 
+    try {
+      const { stdout } = await promisify(execFile)('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
+        timeout: 5000, windowsHide: true, env: { ...process.env, LC_ALL: 'C' },
+      });
+      cwd = stdout.trimEnd();
+    } catch (error) {
+      if (!String((error as { stderr?: string }).stderr).includes('not a git repository')) throw error;
+      return { cwd, branch: '', totalAdditions: 0, totalDeletions: 0, files: [] };
+    }
     const status = await this.getGitStatus(cwd);
     const branch = status?.branch || 'HEAD';
 
     const diffOutput = await new Promise<string>((resolve) => {
       execFile(
         'git',
-        ['-C', cwd, 'diff', 'HEAD', '--no-color', '--unified=3'],
+        ['-C', cwd, '-c', 'core.quotepath=false', 'diff', 'HEAD', '--no-color', '--unified=3'],
         { timeout: 5000, maxBuffer: 10 * 1024 * 1024 },
         (err, stdout) => {
           if (err && !stdout) {
             // Fallback to git diff without HEAD if initial commit or detached
             execFile(
               'git',
-              ['-C', cwd, 'diff', '--no-color', '--unified=3'],
+              ['-C', cwd, '-c', 'core.quotepath=false', 'diff', '--no-color', '--unified=3'],
               { timeout: 5000, maxBuffer: 10 * 1024 * 1024 },
               (_e, out) => resolve(out || '')
             );
@@ -136,7 +146,7 @@ export class GitService {
     };
   }
 
-  private parseUnifiedDiff(diffText: string): GitDiffFile[] {
+  public parseUnifiedDiff(diffText: string): GitDiffFile[] {
     if (!diffText.trim()) return [];
 
     const files: GitDiffFile[] = [];
@@ -221,14 +231,14 @@ export class GitService {
 
       if (!currentHunk) continue;
 
-      if (line.startsWith('+') && !line.startsWith('+++')) {
+      if (line.startsWith('+')) {
         currentFile.additions++;
         currentHunk.lines.push({
           type: 'add',
           content: line.substring(1),
           newLineNumber: newLineNum++,
         });
-      } else if (line.startsWith('-') && !line.startsWith('---')) {
+      } else if (line.startsWith('-')) {
         currentFile.deletions++;
         currentHunk.lines.push({
           type: 'delete',
@@ -261,7 +271,7 @@ export class GitService {
     return new Promise((resolve) => {
       execFile(
         'git',
-        ['-C', cwd, 'status', '--porcelain'],
+        ['-C', cwd, 'ls-files', '--others', '--exclude-standard', '-z'],
         { timeout: 3000, maxBuffer: 2 * 1024 * 1024 },
         (err, stdout) => {
           if (err || !stdout) {
@@ -270,19 +280,12 @@ export class GitService {
           }
 
           const untracked: GitDiffFile[] = [];
-          const lines = stdout.split('\n');
-
-          for (const raw of lines) {
-            if (!raw.startsWith('?? ')) continue;
-            let relPath = raw.substring(3).trim();
-            if (relPath.startsWith('"') && relPath.endsWith('"')) {
-              relPath = relPath.slice(1, -1);
-            }
-            if (existing.has(relPath)) continue;
+          for (const relPath of stdout.split('\0')) {
+            if (!relPath || existing.has(relPath)) continue;
 
             const fullPath = path.join(cwd, relPath);
             try {
-              if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) continue;
+              if (!fs.lstatSync(fullPath).isFile()) continue;
               const content = fs.readFileSync(fullPath, 'utf-8');
               const fileLines = content.split('\n');
 

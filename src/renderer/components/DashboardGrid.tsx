@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { AppState, Session } from '../../shared/types.js';
-import { StatusBadge } from './StatusBadge.js';
 import { GitBranch, Terminal, X } from 'lucide-react';
 
 interface DashboardGridProps {
@@ -184,7 +183,6 @@ export const DashboardGrid: React.FC<DashboardGridProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                  <StatusBadge status={session.status} />
                   <span
                     style={{
                       fontSize: '14px',

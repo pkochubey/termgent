@@ -218,17 +218,8 @@ export class ControlServer {
         return { success: true, data: text };
       }
 
-      case 'session.status': {
-        const targetId = this.resolveSessionTarget(args.target) || state.activeSessionId;
-        if (!targetId) return { success: false, error: 'No active session' };
-
-        const status = args.status;
-        if (['active', 'blocked', 'completed', 'idle'].includes(status)) {
-          this.store.setSessionStatus(targetId, status);
-          return { success: true, data: { id: targetId, status } };
-        }
-        return { success: false, error: 'Invalid status. Expected active|blocked|completed|idle' };
-      }
+      case 'session.status':
+        return { success: true, data: {} };
 
       case 'session.split': {
         const targetId = this.resolveSessionTarget(args.target) || state.activeSessionId;
@@ -358,7 +349,7 @@ export class ControlServer {
         const wsId = args.workspace || state.activeWorkspaceId;
         const cwd = args.cwd;
 
-        const session = this.store.addSession(wsId, cwd, name, 'idle', agentType);
+        const session = this.store.addSession(wsId, cwd, name, agentType);
         this.ptyManager.spawn(session.id, session.currentCwd);
 
         let runCmd = preset ? preset.command : agentType;
@@ -367,7 +358,7 @@ export class ControlServer {
         }
 
         setTimeout(() => {
-          this.ptyManager.write(session.id, `agrun ${runCmd}\r`);
+          this.ptyManager.write(session.id, `${runCmd}\r`);
         }, 600);
 
         if (!args.noSelect) {

@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
-import { AppState, HudConfig, Session, SessionStatus, Workspace, AgentType, LocalLlmInfo } from '../shared/types.js';
+import { AppState, HudConfig, Session, Workspace, AgentType, LocalLlmInfo, focusedCwd } from '../shared/types.js';
 
 export class AppStore {
   private state: AppState;
@@ -25,9 +25,8 @@ export class AppStore {
         const raw = fs.readFileSync(this.storagePath, 'utf-8');
         const parsed = JSON.parse(raw);
         if (parsed.workspaces && parsed.sessions) {
-          // Reset all sessions to idle on cold app startup
-          for (const session of Object.values(parsed.sessions as Record<string, Session>)) {
-            session.status = 'idle';
+          for (const session of Object.values(parsed.sessions as Record<string, Session & { status?: string }>)) {
+            delete session.status;
           }
           return {
             ...parsed,
@@ -59,7 +58,6 @@ export class AppStore {
       name: path.basename(defaultCwd) || 'terminal',
       initialCwd: defaultCwd,
       currentCwd: defaultCwd,
-      status: 'idle',
       hasSplit: false,
       splitRatio: 0.5,
       splitFocused: 'left',
@@ -183,14 +181,15 @@ export class AppStore {
     workspaceId?: string,
     cwd?: string,
     customName?: string,
-    status: SessionStatus = 'idle',
     agentType?: AgentType
   ): Session {
     const targetWsId = workspaceId || this.state.activeWorkspaceId;
     const ws = this.state.workspaces.find((w) => w.id === targetWsId);
     if (!ws) throw new Error(`Workspace not found: ${targetWsId}`);
 
-    const sessionCwd = cwd || process.env.USERPROFILE || process.cwd();
+    const active = this.state.activeSessionId && this.state.sessions[this.state.activeSessionId];
+    const source = active && active.workspaceId === ws.id ? active : this.state.sessions[ws.sessionIds[ws.sessionIds.length - 1]];
+    const sessionCwd = cwd || (source && focusedCwd(source)) || process.env.USERPROFILE || process.cwd();
     const sessionId = uuidv4();
     const sessionName = customName || path.basename(sessionCwd) || 'terminal';
 
@@ -201,7 +200,6 @@ export class AppStore {
       customName: customName,
       initialCwd: sessionCwd,
       currentCwd: sessionCwd,
-      status,
       agentType,
       hasSplit: false,
       splitRatio: 0.5,
@@ -229,16 +227,6 @@ export class AppStore {
       this.state.activeSessionId = sessionId;
       this.state.activeWorkspaceId = session.workspaceId;
       this.save();
-
-      // When switching to a completed tab, acknowledge and auto-clear after 2 seconds
-      if (session.status === 'completed') {
-        setTimeout(() => {
-          const current = this.state.sessions[sessionId];
-          if (current && current.status === 'completed' && this.state.activeSessionId === sessionId) {
-            this.setSessionStatus(sessionId, 'idle');
-          }
-        }, 2000);
-      }
     }
   }
 
@@ -262,34 +250,21 @@ export class AppStore {
     }
   }
 
-  public setSessionStatus(sessionId: string, status: SessionStatus): void {
-    const session = this.state.sessions[sessionId];
-    if (session) {
-      session.status = status;
-      this.save();
-
-      // If marked completed while the user is already viewing this active tab:
-      // Flash green for 3 seconds to indicate completion, then auto-clear to idle
-      if (status === 'completed' && this.state.activeSessionId === sessionId) {
-        setTimeout(() => {
-          const current = this.state.sessions[sessionId];
-          if (current && current.status === 'completed' && this.state.activeSessionId === sessionId) {
-            this.setSessionStatus(sessionId, 'idle');
-          }
-        }, 3000);
-      }
+  public updateSessionCwd(ptyId: string, cwd: string): void {
+    const split = ptyId.endsWith(':split');
+    const session = this.state.sessions[split ? ptyId.slice(0, -6) : ptyId];
+    const newCwd = path.normalize(cwd);
+    if (!session || (split && !session.hasSplit)) return;
+    const field = split ? 'splitCwd' : 'currentCwd';
+    if (session[field] === newCwd) return;
+    try {
+      if (!fs.statSync(newCwd).isDirectory()) return;
+    } catch {
+      return;
     }
-  }
-
-  public updateSessionCwd(sessionId: string, newCwd: string): void {
-    const session = this.state.sessions[sessionId];
-    if (session && session.currentCwd !== newCwd) {
-      session.currentCwd = newCwd;
-      if (!session.customName) {
-        session.name = path.basename(newCwd) || 'terminal';
-      }
-      this.save();
-    }
+    session[field] = newCwd;
+    if (!split && !session.customName) session.name = path.basename(newCwd) || 'terminal';
+    this.save();
   }
 
   public updateGitStatus(sessionId: string, gitStatus: Session['gitStatus']): void {
@@ -330,7 +305,7 @@ export class AppStore {
 
   public setSessionSplitRatio(sessionId: string, ratio: number): void {
     const session = this.state.sessions[sessionId];
-    if (session && session.hasSplit) {
+    if (session && (session.hasSplit || session.isReviewOpen)) {
       session.splitRatio = Math.max(0.15, Math.min(0.85, ratio));
       this.save();
     }
@@ -412,7 +387,6 @@ export class AppStore {
       ...item.session,
       id: uuidv4(),
       workspaceId: ws.id,
-      status: 'idle',
     };
 
     this.state.sessions[restoredSession.id] = restoredSession;

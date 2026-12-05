@@ -105,49 +105,6 @@ const THEMES: Record<string, any> = {
   },
 };
 
-/**
- * xterm 6.0 defers row painting during DEC 2026 synchronized updates, but ED2
- * can still mutate the viewport before the completed frame is rendered. Full-
- * screen TUIs repaint every row after ED2, so suppressing that redundant erase
- * keeps the previous frame visible until the replacement frame is complete.
- */
-const installSynchronizedEd2Workaround = (terminal: Terminal) => {
-  let synchronizedOutput = false;
-  const includesSynchronizedOutputMode = (params: (number | number[])[]) =>
-    params.some((param) => param === 2026);
-
-  const setModeDisposable = terminal.parser.registerCsiHandler(
-    { prefix: '?', final: 'h' },
-    (params) => {
-      if (includesSynchronizedOutputMode(params)) {
-        synchronizedOutput = true;
-      }
-      return false;
-    }
-  );
-
-  const resetModeDisposable = terminal.parser.registerCsiHandler(
-    { prefix: '?', final: 'l' },
-    (params) => {
-      if (includesSynchronizedOutputMode(params)) {
-        synchronizedOutput = false;
-      }
-      return false;
-    }
-  );
-
-  const eraseDisplayDisposable = terminal.parser.registerCsiHandler(
-    { final: 'J' },
-    (params) => synchronizedOutput && params[0] === 2
-  );
-
-  return () => {
-    setModeDisposable.dispose();
-    resetModeDisposable.dispose();
-    eraseDisplayDisposable.dispose();
-  };
-};
-
 export const TerminalPane: React.FC<TerminalPaneProps> = ({
   ptyId,
   isActive,
@@ -178,8 +135,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       theme: currentTheme,
       allowProposedApi: true,
     });
-
-    const disposeSynchronizedEd2Workaround = installSynchronizedEd2Workaround(term);
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
@@ -260,7 +215,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     // Attach to PTY
     window.electronAPI.attachPty(ptyId).then((res) => {
       if (res && res.buffer) {
-        term.write(res.buffer);
+        term.write(res.buffer.replace(/\x1b\[c/g, ''));
       }
       setTimeout(() => {
         try {
@@ -322,7 +277,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       containerEl.removeEventListener('contextmenu', handleContextMenu);
       resizeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
-      disposeSynchronizedEd2Workaround();
       term.dispose();
     };
   }, [ptyId, themeName]);

@@ -109,7 +109,6 @@ Usage:
   tg attach [session-id]
   tg agents
   tg sessions
-  tg status <active|blocked|completed|idle> [--target <target>]
 
   tg session list
   tg session new [--workspace <ws>] [--cwd <cwd>] [--name <name>] [--no-select]
@@ -117,7 +116,6 @@ Usage:
   tg session split [--target <target>] [--ratio <0.5>] [--focus <left|right>]
   tg session type <text> [--target <target>] [--pane <left|right>]
   tg session text [--target <target>] [--lines <N>] [--pane <left|right>]
-  tg session status <active|blocked|completed|idle> [--target <target>]
   tg session hud <message> [--detail <detail>] [--spinner] [--position <pos>] [--close]
   tg session undo
   tg session close <target>
@@ -128,7 +126,6 @@ Usage:
 
   tg pick [--prompt <prompt>] [options...]
   tg theme [campbell|oneDark|dracula|nord]
-  tg hooks install [all|qwen|claude|codex|antigravity]
   tg tree [--json]
 
 Note: 'termgent' and 'tg' can be used interchangeably.
@@ -136,14 +133,13 @@ Note: 'termgent' and 'tg' can be used interchangeably.
     process.exit(0);
   }
 
-  // Drain stdin safely if piped from AI agent hook systems
-  if (!process.stdin.isTTY) {
-    process.stdin.on('data', () => {});
-    process.stdin.resume();
-  }
-
   const category = argv[0].toLowerCase();
   const sub = argv[1] ? argv[1].toLowerCase() : '';
+
+  if (category === 'status' || (category === 'session' && sub === 'status')) {
+    console.log('{}');
+    return;
+  }
 
   try {
     // 1. termgent run <agent|command...>
@@ -158,12 +154,12 @@ Note: 'termgent' and 'tg' can be used interchangeably.
       const isAgent = knownAgents.includes(commandOrAgent.toLowerCase());
 
       let workspace = '';
-      let cwd = '';
+      let cwd = process.cwd();
       let split = argv.includes('--split');
 
       for (let i = 2; i < argv.length; i++) {
         if (argv[i] === '--workspace' && argv[i + 1]) workspace = argv[++i];
-        if (argv[i] === '--cwd' && argv[i + 1]) cwd = argv[++i];
+        if (argv[i] === '--cwd' && argv[i + 1]) cwd = path.resolve(argv[++i]);
       }
 
       if (isAgent) {
@@ -217,43 +213,15 @@ Note: 'termgent' and 'tg' can be used interchangeably.
     else if (category === 'sessions' || (category === 'session' && sub === 'list')) {
       const sList = await sendRequest('session.list');
       console.table(
-        sList.map((s: any) => {
-          const statusIcon =
-            s.status === 'active' ? '🔵 Thinking' : s.status === 'blocked' ? '🟡 Approval' : s.status === 'completed' ? '🟢 Done' : '⚪ Idle';
-          return {
-            ID: s.id.substring(0, 8),
-            Name: s.customName || s.name,
-            Agent: s.agentType ? s.agentType.toUpperCase() : '-',
-            Status: statusIcon,
-            Branch: s.gitStatus?.branch || '-',
-            Folder: s.currentCwd,
-            Split: s.hasSplit ? 'Yes' : 'No',
-          };
-        })
+        sList.map((s: any) => ({
+          ID: s.id.substring(0, 8),
+          Name: s.customName || s.name,
+          Agent: s.agentType ? s.agentType.toUpperCase() : '-',
+          Branch: s.gitStatus?.branch || '-',
+          Folder: s.currentCwd,
+          Split: s.hasSplit ? 'Yes' : 'No',
+        }))
       );
-    }
-    // 5. termgent status <status> (direct alias)
-    else if (category === 'status') {
-      const status = argv[1]; // active, blocked, completed, idle
-      let target = process.env.TERMGENT_SESSION_ID || '';
-      let verbose = false;
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--target' && argv[i + 1]) target = argv[++i];
-        if (argv[i] === '--verbose' || argv[i] === '-v') verbose = true;
-      }
-
-      try {
-        const res = await sendRequest('session.status', { status, target });
-        if (verbose) {
-          console.log(`Status set to ${res.status} for ${res.id}`);
-        } else {
-          console.log('{}');
-        }
-        process.exit(0);
-      } catch (e: any) {
-        console.log('{}');
-        process.exit(0);
-      }
     }
     // 5.1. termgent review
     else if (category === 'review') {
@@ -280,13 +248,13 @@ Note: 'termgent' and 'tg' can be used interchangeably.
     else if (category === 'session') {
       if (sub === 'new') {
         let workspace = '';
-        let cwd = '';
+        let cwd = process.cwd();
         let name = '';
         let noSelect = false;
 
         for (let i = 2; i < argv.length; i++) {
           if (argv[i] === '--workspace' && argv[i + 1]) workspace = argv[++i];
-          if (argv[i] === '--cwd' && argv[i + 1]) cwd = argv[++i];
+          if (argv[i] === '--cwd' && argv[i + 1]) cwd = path.resolve(argv[++i]);
           if (argv[i] === '--name' && argv[i + 1]) name = argv[++i];
           if (argv[i] === '--no-select') noSelect = true;
         }
@@ -344,27 +312,6 @@ Note: 'termgent' and 'tg' can be used interchangeably.
 
         const text = await sendRequest('session.text', { target, lines, pane });
         console.log(text);
-      } else if (sub === 'status') {
-        const status = argv[2]; // active, blocked, completed, idle
-        let target = process.env.TERMGENT_SESSION_ID || '';
-        let verbose = false;
-        for (let i = 2; i < argv.length; i++) {
-          if (argv[i] === '--target' && argv[i + 1]) target = argv[++i];
-          if (argv[i] === '--verbose' || argv[i] === '-v') verbose = true;
-        }
-
-        try {
-          const res = await sendRequest('session.status', { status, target });
-          if (verbose) {
-            console.log(`Status set to ${res.status} for ${res.id}`);
-          } else {
-            console.log('{}');
-          }
-          process.exit(0);
-        } catch (e: any) {
-          console.log('{}');
-          process.exit(0);
-        }
       } else if (sub === 'hud') {
         let message = argv[2] || '';
         let detail = '';
@@ -415,131 +362,6 @@ Note: 'termgent' and 'tg' can be used interchangeably.
       await sendRequest('theme', { name });
       console.log(`Theme set to ${name}`);
     }
-    // 10. termgent hooks install
-    else if (category === 'hooks' && sub === 'install') {
-      const os = await import('os');
-      const targetAgent = (argv[2] || 'all').toLowerCase();
-
-      const tgCmdPath = path.join(os.homedir(), '.termgent', 'bin', 'tg.cmd');
-      const cmdActive = `${tgCmdPath} status active`;
-      const cmdCompleted = `${tgCmdPath} status completed`;
-
-      if (targetAgent === 'qwen' || targetAgent === 'all') {
-        const qwenSettingsPath = path.join(os.homedir(), '.qwen', 'settings.json');
-        let settings: any = {};
-        if (fs.existsSync(qwenSettingsPath)) {
-          try {
-            settings = JSON.parse(fs.readFileSync(qwenSettingsPath, 'utf-8'));
-          } catch (e) {}
-        }
-
-        if (!settings.hooks) settings.hooks = {};
-        settings.hooks.UserPromptSubmit = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.UserPromptSubmitted = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.PreToolUse = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.PostToolUse = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.Stop = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdCompleted }] },
-        ];
-
-        const qwenDir = path.dirname(qwenSettingsPath);
-        if (!fs.existsSync(qwenDir)) fs.mkdirSync(qwenDir, { recursive: true });
-        fs.writeFileSync(qwenSettingsPath, JSON.stringify(settings, null, 2), 'utf-8');
-        console.log(`✓ Installed native lifecycle hooks for Qwen Code in: ${qwenSettingsPath}`);
-      }
-
-      if (targetAgent === 'claude' || targetAgent === 'all') {
-        const claudeSettingsPath = path.join(os.homedir(), '.claude', 'settings.json');
-        let settings: any = {};
-        if (fs.existsSync(claudeSettingsPath)) {
-          try {
-            settings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf-8'));
-          } catch (e) {}
-        }
-
-        if (!settings.hooks) settings.hooks = {};
-        settings.hooks.UserPromptSubmitted = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.PreToolUse = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] },
-        ];
-        settings.hooks.Stop = [
-          { matcher: '.*', hooks: [{ type: 'command', command: cmdCompleted }] },
-        ];
-
-        const claudeDir = path.dirname(claudeSettingsPath);
-        if (!fs.existsSync(claudeDir)) fs.mkdirSync(claudeDir, { recursive: true });
-        fs.writeFileSync(claudeSettingsPath, JSON.stringify(settings, null, 2), 'utf-8');
-        console.log(`✓ Installed native lifecycle hooks for Claude Code in: ${claudeSettingsPath}`);
-      }
-
-      if (targetAgent === 'codex' || targetAgent === 'all') {
-        const codexDir = path.join(os.homedir(), '.codex');
-        if (!fs.existsSync(codexDir)) fs.mkdirSync(codexDir, { recursive: true });
-
-        const codexConfigToml = path.join(codexDir, 'config.toml');
-
-        if (fs.existsSync(codexConfigToml)) {
-          let toml = fs.readFileSync(codexConfigToml, 'utf-8');
-          const notifyLine = `notify = [ "${tgCmdPath.replace(/\\/g, '\\\\')}", "status", "completed" ]`;
-          if (toml.includes('notify =')) {
-            toml = toml.replace(/notify\s*=\s*\[[^\]]*\]/m, notifyLine);
-          } else {
-            toml = notifyLine + '\n' + toml;
-          }
-          if (toml.includes('[features]')) {
-            toml = toml.replace(/hooks\s*=\s*false/g, 'hooks = true');
-            if (!toml.includes('hooks =')) {
-              toml = toml.replace('[features]', '[features]\nhooks = true');
-            }
-          } else {
-            toml += '\n[features]\nhooks = true\n';
-          }
-          fs.writeFileSync(codexConfigToml, toml, 'utf-8');
-        }
-
-        const codexHooksPath = path.join(codexDir, 'hooks.json');
-        const hooksConfig = {
-          hooks: {
-            UserPromptSubmit: [{ matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] }],
-            UserPromptSubmitted: [{ matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] }],
-            PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: cmdActive }] }],
-            Stop: [{ matcher: '.*', hooks: [{ type: 'command', command: cmdCompleted }] }],
-          },
-        };
-        fs.writeFileSync(codexHooksPath, JSON.stringify(hooksConfig, null, 2), 'utf-8');
-        console.log(`✓ Installed native hooks and notification for OpenAI Codex in: ${codexDir}`);
-      }
-
-      if (targetAgent === 'antigravity' || targetAgent === 'agy' || targetAgent === 'all') {
-        const agyHooksPath = path.join(os.homedir(), '.gemini', 'config', 'hooks.json');
-        const agyRootHooksPath = path.join(os.homedir(), '.gemini', 'hooks.json');
-        const hooksConfig: any = {
-          'termgent-status': {
-            enabled: true,
-            PreInvocation: [{ type: 'command', command: cmdActive }],
-            Stop: [{ type: 'command', command: cmdCompleted }],
-          },
-        };
-
-        const agyDir = path.dirname(agyHooksPath);
-        if (!fs.existsSync(agyDir)) fs.mkdirSync(agyDir, { recursive: true });
-        fs.writeFileSync(agyHooksPath, JSON.stringify(hooksConfig, null, 2), 'utf-8');
-        fs.writeFileSync(agyRootHooksPath, JSON.stringify(hooksConfig, null, 2), 'utf-8');
-        console.log(`✓ Installed native lifecycle hooks for Antigravity in: ${agyHooksPath}`);
-      }
-
-      console.log('✓ All AI agent hooks installed successfully.');
-    }
     // 11. termgent tree
     else if (category === 'tree') {
       const tree = await sendRequest('tree');
@@ -554,9 +376,8 @@ Note: 'termgent' and 'tg' can be used interchangeably.
             const s = tree.sessions[sid];
             if (s) {
               const isSActive = sid === tree.activeSessionId;
-              const statusIcon = s.status === 'active' ? '🔵' : s.status === 'blocked' ? '🟡' : s.status === 'completed' ? '🟢' : '⚪';
               const splitTag = s.hasSplit ? ' [SPLIT]' : '';
-              console.log(`    ${isSActive ? '→' : ' '} ${statusIcon} ${s.customName || s.name} (${s.currentCwd})${splitTag}`);
+              console.log(`    ${isSActive ? '→' : ' '} ${s.customName || s.name} (${s.currentCwd})${splitTag}`);
             }
           }
         }

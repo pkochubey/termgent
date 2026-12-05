@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { GitDiffResult, GitDiffFile, GitDiffHunk, GitDiffLine } from '../../shared/types.js';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { ActivityState, GitDiffResult, ReviewComment, SentReview } from '../../shared/types.js';
+import { anchor, anchorKey, useReviewDraft } from './reviewDraft.js';
+import { ReviewChanges } from './ReviewChanges.js';
 import {
   FileCode,
   FileText,
@@ -13,10 +15,16 @@ import {
   ChevronsUp,
   Maximize2,
   Minimize2,
+  MessageSquarePlus,
+  Send,
+  Trash2,
 } from 'lucide-react';
 
 interface ReviewPanelProps {
   cwd: string;
+  ptyId: string;
+  activity?: ActivityState;
+  active: boolean;
   onClose: () => void;
 }
 
@@ -49,20 +57,41 @@ function getFileTypeBadge(filePath: string): { label: string; color: string; bg:
   }
 }
 
-export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
+export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, ptyId, activity, active, onClose }) => {
+  const { comments, busy, save, send } = useReviewDraft(ptyId, cwd);
+  const [sent, setSent] = useState<SentReview | null>(null);
+  const [compare, setCompare] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [feedback, setFeedback] = useState('');
+  const [focusKey, setFocusKey] = useState('');
+  const byKey = new Map(comments.map(c => [anchorKey(c), c]));
+  const readyCount = comments.filter(c => c.text.trim()).length;
   const [diffResult, setDiffResult] = useState<GitDiffResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [diffError, setDiffError] = useState('');
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>({});
   const [scrollableDiffs, setScrollableDiffs] = useState<boolean>(true);
+
+  useEffect(() => {
+    let current = true;
+    if (!busy) void window.electronAPI.lastReview(ptyId, cwd).then(last => {
+      if (current && last) {
+        setSent(last);
+        setCompare(!comments.length);
+      }
+    }).catch(e => { if (current) setFeedback(String(e)); });
+    return () => { current = false; };
+  }, [ptyId, cwd, busy]);
 
   const fetchDiff = useCallback(async () => {
     if (!cwd || !(window as any).electronAPI?.getGitDiff) return;
     setIsLoading(true);
+    setDiffError('');
     try {
       const res: GitDiffResult = await (window as any).electronAPI.getGitDiff(cwd);
       setDiffResult(res);
     } catch (e) {
-      console.error('[ReviewPanel] Failed to load diff:', e);
+      setDiffError(e instanceof Error ? e.message : String(e));
     } finally {
       setIsLoading(false);
     }
@@ -87,8 +116,34 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
     setCollapsedFiles({});
   };
 
+  const editor = (comment: ReviewComment) => {
+    const key = anchorKey(comment);
+    return (
+      <div className="review-editor">
+        <textarea
+          aria-label={`Комментарий к ${comment.path}:${comment.line}`}
+          placeholder="Что нужно исправить?"
+          autoFocus={focusKey === key}
+          disabled={busy}
+          value={comment.text}
+          onChange={e => save(comments.map(c => anchorKey(c) === key ? { ...c, text: e.target.value } : c))}
+        />
+        <button type="button" disabled={busy} aria-label="Удалить комментарий"
+          onClick={() => save(comments.filter(c => anchorKey(c) !== key))}><Trash2 size={14} /></button>
+      </div>
+    );
+  };
+  const visibleAnchors = useMemo(() => {
+    const keys = new Set<string>();
+    diffResult?.files.forEach(file => file.hunks.forEach(hunk => hunk.lines.forEach(line => {
+      keys.add(anchorKey(anchor(file, line)));
+    })));
+    return keys;
+  }, [diffResult]);
+
   return (
     <div
+      lang="ru"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -146,19 +201,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
             <span>{diffResult?.branch || 'HEAD'}</span>
           </div>
 
-          <div
-            style={{
-              fontSize: '11px',
-              padding: '2px 7px',
-              borderRadius: '4px',
-              backgroundColor: 'rgba(255, 255, 255, 0.05)',
-              color: '#71717a',
-            }}
-          >
-            Working Tree
-          </div>
-
-          {diffResult && (
+          {!compare && diffResult && (
             <div style={{ fontSize: '12px', fontWeight: 600, display: 'flex', gap: '6px', marginLeft: '4px' }}>
               <span style={{ color: '#4ade80' }}>+{diffResult.totalAdditions}</span>
               <span style={{ color: '#f87171' }}>-{diffResult.totalDeletions}</span>
@@ -167,9 +210,10 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {!compare && <>
           <button
             onClick={() => setScrollableDiffs((prev) => !prev)}
-            title={scrollableDiffs ? 'Current: Scrollable files (click for full height)' : 'Current: Full height (click to limit scroll)'}
+            title={scrollableDiffs ? 'Показать файлы во всю высоту' : 'Включить прокрутку внутри файлов'}
             style={{
               backgroundColor: scrollableDiffs ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
               border: scrollableDiffs ? '1px solid rgba(59, 130, 246, 0.3)' : '1px solid transparent',
@@ -186,7 +230,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
 
           <button
             onClick={expandAll}
-            title="Expand all files"
+            title="Развернуть все файлы"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -203,7 +247,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
 
           <button
             onClick={collapseAll}
-            title="Collapse all files"
+            title="Свернуть все файлы"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -217,10 +261,11 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
           >
             <ChevronsUp size={14} />
           </button>
+          </>}
 
           <button
-            onClick={fetchDiff}
-            title="Refresh Diff"
+            onClick={() => compare ? setRefresh(n => n + 1) : void fetchDiff()}
+            title="Обновить изменения"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -237,7 +282,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
 
           <button
             onClick={onClose}
-            title="Close Review Panel"
+            title="Закрыть панель Review"
             style={{
               backgroundColor: 'transparent',
               border: 'none',
@@ -255,6 +300,12 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
       </div>
 
       {/* Main Diff Content Scroll Area */}
+      {sent && <nav className="review-modes" aria-label="Вид ревью">
+        <button aria-pressed={!compare} onClick={() => { setCompare(false); void fetchDiff(); }}>Рабочие изменения</button>
+        <button aria-pressed={compare} onClick={() => setCompare(true)}>Что изменилось после ревью</button>
+      </nav>}
+      {compare && sent ? <ReviewChanges key={sent.id} review={sent} ptyId={ptyId} cwd={cwd}
+        activity={activity} active={active} refresh={refresh} /> : <>
       <div
         style={{
           flex: '1 1 0%',
@@ -270,11 +321,15 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
       >
         {isLoading && !diffResult && (
           <div style={{ color: '#71717a', fontSize: '13px', textAlign: 'center', marginTop: '40px' }}>
-            Loading working tree diff...
+            Загружаем изменения…
           </div>
         )}
 
-        {!isLoading && diffResult && diffResult.files.length === 0 && (
+        {diffError && <p role="alert">{diffError}</p>}
+        {!isLoading && !diffError && diffResult && !diffResult.branch && (
+          <p>Папка вне Git-репозитория: {cwd}</p>
+        )}
+        {!isLoading && !diffError && diffResult?.branch && diffResult.files.length === 0 && (
           <div
             style={{
               display: 'flex',
@@ -287,9 +342,9 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
             }}
           >
             <CheckCircle2 size={36} style={{ color: '#10b981' }} />
-            <div style={{ fontSize: '14px', fontWeight: 600, color: '#e4e4e7' }}>Working Tree Clean</div>
+            <div style={{ fontSize: '14px', fontWeight: 600, color: '#e4e4e7' }}>Нет незакоммиченных изменений</div>
             <div style={{ fontSize: '12px', color: '#71717a' }}>
-              No uncommitted changes on branch <span style={{ color: '#a1a1aa' }}>{diffResult.branch}</span>
+              Ветка <span style={{ color: '#a1a1aa' }}>{diffResult.branch}</span>
             </div>
           </div>
         )}
@@ -386,12 +441,12 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
 
                     {file.status === 'added' && (
                       <span style={{ fontSize: '10px', color: '#4ade80', backgroundColor: 'rgba(74, 222, 128, 0.1)', padding: '1px 4px', borderRadius: '3px', flexShrink: 0 }}>
-                        added
+                        добавлен
                       </span>
                     )}
                     {file.status === 'deleted' && (
                       <span style={{ fontSize: '10px', color: '#f87171', backgroundColor: 'rgba(248, 113, 113, 0.1)', padding: '1px 4px', borderRadius: '3px', flexShrink: 0 }}>
-                        deleted
+                        удалён
                       </span>
                     )}
                   </div>
@@ -421,7 +476,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
                   >
                     {file.isBinary ? (
                       <div style={{ padding: '16px', color: '#71717a', fontSize: '12px', fontStyle: 'italic' }}>
-                        Binary file not shown.
+                        Двоичный файл
                       </div>
                     ) : (
                       file.hunks.map((hunk, hIdx) => (
@@ -443,15 +498,18 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
                               }}
                             >
                               <span style={{ color: '#52525b' }}>⋯</span>
-                              <span>{hunk.header ? hunk.header : 'more lines'}</span>
+                              <span>{hunk.header || 'Следующий фрагмент'}</span>
                               <span style={{ color: '#52525b' }}>⋯</span>
                             </div>
                           )}
 
                           {/* Lines */}
-                          {hunk.lines.map((line, lIdx) => {
+                          {hunk.lines.map(line => {
                             const isAdd = line.type === 'add';
                             const isDel = line.type === 'delete';
+                            const target = anchor(file, line);
+                            const key = anchorKey(target);
+                            const comment = byKey.get(key);
 
                             const bg = isAdd
                               ? 'rgba(34, 197, 94, 0.12)'
@@ -463,8 +521,9 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
                             const gutterColor = isAdd ? '#4ade80' : isDel ? '#f87171' : '#52525b';
 
                             return (
+                              <React.Fragment key={key}>
                               <div
-                                key={lIdx}
+                                className="review-line"
                                 style={{
                                   display: 'flex',
                                   alignItems: 'stretch',
@@ -472,6 +531,14 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
                                   minWidth: 'fit-content',
                                 }}
                               >
+                                <button type="button" className="review-add" disabled={busy}
+                                  aria-label={`Комментировать ${target.path}:${target.line}`}
+                                  title="Комментировать строку"
+                                  onClick={() => {
+                                    setFeedback('');
+                                    setFocusKey(key);
+                                    if (!comment) save([...comments, target]);
+                                  }}><MessageSquarePlus size={13} /></button>
                                 {/* Old Line Number Column */}
                                 <div
                                   style={{
@@ -532,6 +599,8 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
                                   {line.content || ' '}
                                 </div>
                               </div>
+                              {comment && editor(comment)}
+                              </React.Fragment>
                             );
                           })}
                         </div>
@@ -542,7 +611,28 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({ cwd, onClose }) => {
               </div>
             );
           })}
+        {diffResult && comments.filter(c => !visibleAnchors.has(anchorKey(c))).map(c => (
+          <div className="review-outdated" key={anchorKey(c)}>
+            <strong>{c.path}:{c.line}</strong> · Строка изменилась
+            <pre>{c.code}</pre>
+            {editor(c)}
+          </div>
+        ))}
       </div>
+      <div className="review-send">
+        <span role="status">{feedback}</span>
+        <button type="button" disabled={busy || !readyCount} onClick={async () => {
+          setFeedback('');
+          try {
+            const review = await send();
+            if (review) { setSent(review); setCompare(true); setFeedback('Отправлено в чат'); }
+          }
+          catch (err) { setFeedback(err instanceof Error ? err.message : 'Не удалось отправить замечания.'); }
+        }}>
+          <Send size={14} />{busy ? 'Отправка…' : 'На доработку'}{readyCount ? ` (${readyCount})` : ''}
+        </button>
+      </div>
+      </>}
     </div>
   );
 };
