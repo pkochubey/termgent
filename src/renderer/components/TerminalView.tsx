@@ -76,6 +76,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ session, ptyActivity
         }}
       >
         <TerminalPane
+          key={reviewPty}
           ptyId={reviewPty}
           isActive={isActive}
           isFocused={isReviewOpen || !showRightPane || focusedPane === 'left'}

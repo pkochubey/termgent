@@ -5,6 +5,7 @@ import { AppStore } from './store.js';
 import { PtyManager } from './pty.js';
 import { GitService } from './gitService.js';
 import { ReviewHistory } from './reviewHistory.js';
+import { readSourcePreview } from './sourcePreview.js';
 import type { ReviewComment } from '../shared/types.js';
 import { AgentService, AGENT_PRESETS } from './agentService.js';
 import { ControlServer } from './controlServer.js';
@@ -197,6 +198,13 @@ ipcMain.on(IPC_CHANNELS.SESSION_REVIEW_TOGGLE, (_, id: string) => {
 
 ipcMain.handle(IPC_CHANNELS.GIT_GET_DIFF, async (_, cwd: string) => {
   return gitService.getGitDiff(cwd);
+});
+
+ipcMain.handle('source:read', (_, ptyId: string, file: string) => {
+  const session = store.getState().sessions[ptyId.replace(/:split$/, '')];
+  if (!session) return { error: 'The terminal session has closed.' };
+  const cwd = ptyId.endsWith(':split') ? session.splitCwd || session.currentCwd : session.currentCwd;
+  return readSourcePreview(cwd, file);
 });
 
 ipcMain.handle('review:last', (_, ptyId: string, cwd: string) => reviewHistory.last(ptyId, cwd));

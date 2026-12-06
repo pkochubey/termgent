@@ -1,4 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { sourceLinks } from './sourceLinks';
+import { SourceViewer } from './SourceViewer';
+import type { SourceLocation } from '../../shared/sourceLocation';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -115,6 +118,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const [source, setSource] = useState<SourceLocation | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -140,6 +144,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     term.loadAddon(fitAddon);
     term.loadAddon(new Unicode11Addon());
     term.loadAddon(new WebLinksAddon());
+    term.registerLinkProvider(sourceLinks(term, setSource));
 
     term.open(containerRef.current);
 
@@ -287,17 +292,18 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       setTimeout(() => {
         try {
           fitAddonRef.current?.fit();
-          if (isFocused) {
+          if (isFocused && !source) {
             termRef.current?.focus();
           }
         } catch (e) {}
       }, 50);
     }
-  }, [isActive, isFocused]);
+  }, [isActive, isFocused, source]);
 
   const currentTheme = THEMES[themeName] || THEMES.campbell;
 
   return (
+    <>
     <div
       ref={containerRef}
       onClick={() => onFocus && onFocus()}
@@ -310,5 +316,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         transition: 'opacity 0.15s ease',
       }}
     />
+    {source && <SourceViewer ptyId={ptyId} location={source} onClose={() => {
+      setSource(null);
+      termRef.current?.focus();
+    }} />}
+    </>
   );
 };

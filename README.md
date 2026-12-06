@@ -16,6 +16,8 @@ Use **Working changes** to return to the full working diff. To remove the saved 
 
 ## Workspaces and terminal sessions
 
+Ctrl+click a source location such as `src/main/pty.ts:42` or `src/main/pty.ts:42:7` in terminal output to open a read-only preview. Termgent resolves relative paths from that pane’s current directory and highlights the referenced line and column. Absolute Windows paths work too. Quote paths containing spaces, for example `"src/my file.ts":42`. Press Esc to return to the terminal. The preview supports UTF-8 text files up to 2 MiB.
+
 Workspaces group sessions in the sidebar. Each session can have two resizable terminal panes. In Windows Command Prompt, Termgent tracks the directory after `cd` separately for each pane. A new session in the active workspace inherits the focused pane’s directory unless you choose another folder. After an app restart, the shells reopen in their saved directories.
 
 The sidebar shows one dot per session when a CLI reports activity through OSC 7501. Blue means the agent is working, yellow means it needs input or permission, and red means it reported an error. When both panes are idle or done, the dot disappears. A CLI that omits an event cannot display that state through this indicator. Older hooks can still call `tg status` or `tg session status` and receive `{}`.

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleSplit: (sessionId: string) => ipcRenderer.send('session:split-toggle', sessionId),
   toggleReview: (sessionId: string) => ipcRenderer.send('session:review-toggle', sessionId),
   getGitDiff: (cwd: string) => ipcRenderer.invoke('git:get-diff', cwd),
+  readSource: (ptyId: string, file: string) => ipcRenderer.invoke('source:read', ptyId, file),
   sendReview: (ptyId: string, cwd: string, message: string, comments: import('../shared/types.js').ReviewComment[]) =>
     ipcRenderer.invoke('review:send', ptyId, cwd, message, comments),
   lastReview: (ptyId: string, cwd: string) => ipcRenderer.invoke('review:last', ptyId, cwd),

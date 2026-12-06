@@ -22,6 +22,7 @@ declare global {
       closeSession: (id: string) => void;
 
       sendPtyInput: (sessionId: string, data: string) => void;
+      readSource: (ptyId: string, file: string) => Promise<import('../shared/sourceLocation').SourcePreview>;
       sendReview: (ptyId: string, cwd: string, message: string, comments: ReviewComment[]) => Promise<{ ok: boolean; review?: SentReview; error?: string }>;
       lastReview: (ptyId: string, cwd: string) => Promise<SentReview | null>;
       clearReview: (ptyId: string, cwd: string, id: string) => Promise<void>;

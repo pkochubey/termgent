@@ -69,7 +69,7 @@ export class PtyManager {
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor',
       TERM_PROGRAM: 'termgent',
-      TERM_PROGRAM_VERSION: '1.0.0',
+      TERM_PROGRAM_VERSION: app.getVersion(),
       FORCE_COLOR: '1',
       TERMGENT_SESSION_ID: sessionId,
     };
